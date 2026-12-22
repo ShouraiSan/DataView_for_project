@@ -43,5 +43,8 @@ npm run verify
 ## 动效参考
 
 - [React Bits Split Text](https://reactbits.dev/text-animations/split-text) 和 [Holo Mosaic](https://reactbits.dev/backgrounds/holo-mosaic) 提供分字入场与局部反光的参考。
-- [Uiverse Galaxy](https://github.com/uiverse-io/galaxy) 提供扫描线与状态反馈的参考。
+- [React Bits Scroll Reveal](https://reactbits.dev/text-animations/scroll-reveal) 和 [Pixel Transition](https://reactbits.dev/animations/pixel-transition) 提供随阅读逐步显影、分批交接画面的参考。
+- [Uiverse Galaxy](https://github.com/uiverse-io/galaxy) 提供扫描线与状态反馈的参考。章节间的 SVG 图形和票边均在源码内绘制。
 - [GSAP ScrollTrigger](https://gsap.com/docs/v3/Plugins/ScrollTrigger/) 用于将滚动进度和章节动效关联。
+
+十处章节交接会随滚动改绘图形，例如年度折线卷成唱片沟槽，再拉直为城市排行。两组图表控件只在可见时自动演示一轮，每一步停留 5 秒。手动选择结束当前演示。关闭动效后保留静态过渡画面与全部操作。

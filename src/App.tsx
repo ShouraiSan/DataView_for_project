@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { ChapterSeam } from './ChapterSeam'
 import { chapters, market, marketRows, percent, ticketPrices, annual, weekday, weekTotal, lateWeek, cities, spaces, sources } from './data'
 import hero from './assets/hero-stage.webp'
 import arena from './assets/arena.webp'
 import livehouse from './assets/livehouse.webp'
 import nanjing from './assets/nanjing-1701.webp'
 import fontTerms from './assets/HarmonyOS-Sans-LICENSE.txt?raw'
+import { useVisibleCycle } from './useVisibleCycle'
 
 gsap.registerPlugin(ScrollTrigger)
 const fmt = (n: number, digits = 1) => n.toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits })
@@ -37,7 +39,7 @@ function Chapter({ index, label, children, tone = '' }: { index: number, label: 
       <nav className="chapter-turn" aria-label={chapters[index][1] + '相邻章节'}>
         <a href={'#' + chapters[index - 1][0]}><Arrow direction="left"/><span>{chapters[index - 1][1]}</span></a>
         <span className="folio">{String(index).padStart(2, '0')} / 10</span>
-        {index < 10 ? <a href={'#' + chapters[index + 1][0]}><span>{chapters[index + 1][1]}</span><Arrow/></a> : <a href="#opening"><span>回到开场</span><Arrow direction="up"/></a>}
+        {index < 10 && <a className="chapter-next" href={'#' + chapters[index + 1][0]}><span>{chapters[index + 1][1]}</span><Arrow/></a>}
       </nav>
     </div>
   </section>
@@ -92,16 +94,19 @@ function Hero({ motionOff }: { motionOff: boolean }) {
   </section>
 }
 
-function Distribution() {
-  const [mode, setMode] = useState<'share' | 'value'>('share')
+const modes = ['share', 'value', 'share'] as const
+function Distribution({ motionOff }: { motionOff: boolean }) {
+  const { value: mode, select, step, manual, triggerRef, armed } = useVisibleCycle(modes, motionOff)
+  const valueStyle = manual || step > 0 ? 'chart-value-updated' : undefined
   return <Chapter index={1} label="结构 / DISTRIBUTION">
     <Heading index={1} note="大型演出集中了票房和人次。按场次计算，画面几乎反过来。以下每行以这两类演出的合计为 100%。">钱、场、人<span className="thin">，</span><br/>各有去处<span className="dot">。</span></Heading>
     <figure className="mixing-board" aria-label="票房、场次和观演人次的百分比构成">
-      <div className="chart-head">
+      <div className="chart-head" ref={triggerRef}>
         <span>2025 年 · 两类演出构成</span>
-        <div className="switch" role="group" aria-label="数据标签模式">
-          <button aria-pressed={mode === 'share'} onClick={() => setMode('share')}>占比</button>
-          <button aria-pressed={mode === 'value'} onClick={() => setMode('value')}>原值</button>
+        <div className="switch chart-cycle" role="group" aria-label="数据标签模式">
+          <button aria-pressed={mode === 'share'} onClick={() => select('share')}>占比</button>
+          <button aria-pressed={mode === 'value'} onClick={() => select('value')}>原值</button>
+          {armed && <span className="chart-cycle-clock" key={step} aria-hidden="true"/>}
         </div>
       </div>
       <div className="mix-legend"><span className="blue"><i/>大型营业性演出</span><span className="rust"><i/>中小型现场音乐演出</span></div>
@@ -110,7 +115,7 @@ function Distribution() {
         return <div className="mix-row" key={name} tabIndex={0} aria-label={`${name}，大型 ${fmt(large, digits)}${unit}，占 ${fmt(share)}%；中小型 ${fmt(small, digits)}${unit}，占 ${fmt(100 - share)}%`}>
           <b className="mix-name">{name}</b>
           <div className="mix-content">
-            <div className="mix-values"><span className="blue">{mode === 'share' ? fmt(share) + '%' : fmt(large, digits) + ' ' + unit}</span><span className="rust">{mode === 'share' ? fmt(100 - share) + '%' : fmt(small, digits) + ' ' + unit}</span></div>
+            <div className="mix-values"><span className="blue"><span key={mode} className={valueStyle}>{mode === 'share' ? fmt(share) + '%' : fmt(large, digits) + ' ' + unit}</span></span><span className="rust"><span key={mode} className={valueStyle}>{mode === 'share' ? fmt(100 - share) + '%' : fmt(small, digits) + ' ' + unit}</span></span></div>
             <svg viewBox="0 0 1000 32" preserveAspectRatio="none" aria-hidden="true" className="mix-rail">
               <rect className="mix-base" width="1000" height="32"/>
               <g data-grow=""><rect className="fill-blue" width={share * 10} height="32"/><rect className="fill-rust" x={share * 10} width={(100 - share) * 10} height="32"/></g>
@@ -125,28 +130,37 @@ function Distribution() {
   </Chapter>
 }
 
-function Efficiency() {
-  const [budget, setBudget] = useState(1)
+const budgets = [1, 2, 10] as const
+const budgetCycle = [...budgets, budgets[0]] as const
+const attendanceTicks = [0, 100, 200, 300, 400]
+function Efficiency({ motionOff }: { motionOff: boolean }) {
+  const { value: budget, select, step, manual, triggerRef, armed } = useVisibleCycle(budgetCycle, motionOff)
   const per = [market.large.attendance / market.large.revenue, market.small.attendance / market.small.revenue]
   return <Chapter index={2} label="换算 / ATTENDANCE" tone="warm">
     <Heading index={2} note="把两类演出的票房统一换算成同样金额，中小型演出每万元票房对应的观演人次约为大型演出的 2.9 倍。">同样的票房，<br/>对应多少人次<span className="dot">？</span></Heading>
     <div className="eff-layout">
       <div className="eff-callout"><span>中小型 ÷ 大型</span><strong>2.9<i>×</i></strong><span>观演人次之比</span></div>
       <figure className="density-chart" aria-label="固定票房对应的平均观演人次">
-        <div className="chart-head"><span>换算票房金额</span><div className="switch" aria-label="选择金额" role="group">{[1, 5, 10].map(n => <button key={n} aria-pressed={budget === n} onClick={() => setBudget(n)}>{n} 万</button>)}</div></div>
+        <div className="chart-head" ref={triggerRef}>
+          <span>换算票房金额</span>
+          <div className="switch chart-cycle" aria-label="选择金额" role="group">
+            {budgets.map(n => <button key={n} aria-pressed={budget === n} onClick={() => select(n)}>{n} 万</button>)}
+            {armed && <span className="chart-cycle-clock" key={step} aria-hidden="true"/>}
+          </div>
+        </div>
         {per.map((v, i) => <div className={'density-row ' + (i ? 'rust' : 'blue')} key={i} tabIndex={0}>
-          <div><b>{i ? '中小型' : '大型'}</b><strong>{fmt(v * budget)} <small>人次</small></strong></div>
+          <div><b>{i ? '中小型' : '大型'}</b><strong><span key={budget} className={manual || step > 0 ? 'chart-value-updated' : undefined}>{fmt(v * budget)}</span> <small>人次</small></strong></div>
           <svg viewBox="0 0 480 38" preserveAspectRatio="none" aria-hidden="true">
             <defs><pattern id={'density-' + i} width="12" height="38" patternUnits="userSpaceOnUse"><path d="M2 0v38" stroke="currentColor" strokeWidth="3.8"/></pattern></defs>
             <path d="M0 37H480" stroke="currentColor" strokeOpacity=".3"/>
-            <rect data-grow="" className="density-mark" width={v / 40 * 480} height="38" fill={'url(#density-' + i + ')'} />
+            <rect data-grow="" className="density-mark" width={v * budget / 400 * 480} height="38" style={{ width: (v * budget / 400 * 480) + 'px' }} fill={'url(#density-' + i + ')'} />
           </svg>
         </div>)}
-        <div className="density-axis" aria-hidden="true">{[0, 10, 20, 30, 40].map(n => <span key={n}>{n * budget}</span>)}</div>
-        <p className="sr-only" aria-live="polite">{budget}万元票房对应大型{fmt(per[0] * budget)}人次，中小型{fmt(per[1] * budget)}人次。</p>
+        <div className="density-axis" aria-hidden="true">{attendanceTicks.map(n => <span key={n}>{n}</span>)}</div>
+        <p className="sr-only" aria-live={manual ? 'polite' : 'off'}>{budget}万元票房对应大型{fmt(per[0] * budget)}人次，中小型{fmt(per[1] * budget)}人次。</p>
       </figure>
     </div>
-    <SourceNote>计算式为观演人次 ÷ 票房（元）× 所选金额（元）。刻线长度表示按票房推算的平均人次。</SourceNote>
+    <SourceNote>计算式为观演人次 ÷ 票房（元）× 所选金额（元）。横轴固定为 0–400 人次，刻线长度随所选金额变化。</SourceNote>
   </Chapter>
 }
 
@@ -214,6 +228,7 @@ function Crowd() {
   const vals = annual.map(a => [a.year, Math.round(per(a))] as const)
   const growth = [['观演人次', 18.81], ['票房', 9.49], ['人均票价', percent(per(annual[2]), per(annual[1])) - 100]] as const
   const points = vals.map(([, n], i) => [i * 100 / 3, 100 - (n - 600) / 250 * 100])
+  const annualPath = 'M' + points.slice(0, 3).map(([x, y]) => x + ',' + y).join(' L')
   return <Chapter index={6} label="变动 / AUDIENCE" tone="warm">
     <Heading index={6} note="2025 年大型演出的观演人次和票房都在增长，人次增长得更快，摊到每人次的票房下降。下面两图分别展示价格和同比。">人次涨得<br/>比票房快<span className="dot">。</span></Heading>
     <div className="counterpoint">
@@ -223,8 +238,10 @@ function Crowd() {
           <div className="trend-axis" aria-hidden="true"><span>850</span><span>725</span><span>600</span></div>
           <div className="trend-line">
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <path d={'M' + points.slice(0,3).map(([x,y]) => x+','+y).join(' L')} className="trend-path" vectorEffect="non-scaling-stroke" data-trace="" pathLength="1"/>
+              <defs><clipPath id="trend-trace-window"><rect data-trace="" x="-4" y="-7" width="0" height="114"/></clipPath></defs>
+              <path d={annualPath} className="trend-path trend-base" vectorEffect="non-scaling-stroke"/>
               <path d={'M' + points.slice(2).map(([x,y]) => x+','+y).join(' L')} className="trend-path dash-line" vectorEffect="non-scaling-stroke"/>
+              <path d={annualPath} className="trend-path trend-draw" clipPath="url(#trend-trace-window)" vectorEffect="non-scaling-stroke"/>
             </svg>
             {points.map(([x,y], i) => <span key={i} className="trend-point" tabIndex={0} style={{ left: x+'%', top: y+'%' }}><b>{vals[i][1]}</b><i/><span className="sr-only"> 元，{vals[i][0]}</span></span>)}
             <div className="trend-years">{vals.map(([year]) => <span key={year}>{year}</span>)}</div>
@@ -247,29 +264,53 @@ function Crowd() {
 function Week() {
   const [day, setDay] = useState<number | null>(null)
   const count = day === null ? lateWeek : weekday[day][1]
-  const sliceAngle = (i: number) => i * Math.PI * 2 / 7 - Math.PI / 2
-  const point = (angle: number, r: number) => [200 + Math.cos(angle) * r, 200 + Math.sin(angle) * r]
+  const recordMax = Math.max(...weekday.map(([, n]) => n))
+  const inner = 74
+  const outer = 136
+  const ring = (n: number) => inner + n / recordMax * (outer - inner)
+  const sliceAngle = (i: number) => i * Math.PI * 2 / weekday.length - Math.PI / 2
+  const point = (angle: number, radius: number) => [200 + Math.cos(angle) * radius, 200 + Math.sin(angle) * radius] as const
   return <Chapter index={7} label="节奏 / WEEKLY RHYTHM">
     <Heading index={7} note="在 480 场留存的 Livehouse 在售样本里，周四至周日合计 461 场。周六是最密集的一天。">一周的演出，<br/>集中在四天<span className="dot">。</span></Heading>
     <div className="record-layout">
-      <div className="vinyl" aria-hidden="true">
-        <svg viewBox="0 0 400 400">
-          <circle cx="200" cy="200" r="193" fill="#1c2225"/>
-          {Array.from({ length: 29 }, (_, i) => <circle key={i} cx="200" cy="200" r={70 + i * 4.15} stroke={i % 8 === 0 ? '#606467' : '#3b4246'} fill="none" strokeWidth={i % 8 === 0 ? 1.3 : 0.8}/>)}
-          <g className="vinyl-marks">{weekday.map(([label, n], i) => {
-            const a = sliceAngle(i), r = 73 + (n / 175) * 110
-            const [x1,y1] = point(a,73), [x2,y2] = point(a,r)
-            return <g key={label}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke={i >= 3 ? '#da9a84' : '#e9e8e3'} strokeWidth={day === i ? 13 : 8} strokeLinecap="round" opacity={day === null || day === i ? 1 : .32}/><circle cx={x2} cy={y2} r="3.8" fill="#f8f7f3"/></g>
-          })}</g>
-          <circle cx="200" cy="200" r="62" fill="#f8f7f3"/>
-          <circle cx="200" cy="200" r="52" stroke="#bbb8ae" fill="none" strokeDasharray="2 3"/>
-        </svg>
-        <div className="vinyl-text"><b>{day === null ? fmt(lateWeek / weekTotal * 100, 0) + '%' : count}</b><span>{day === null ? '周四至周日' : weekday[day][0] + ' / 场'}</span></div>
-      </div>
+      <figure className="week-record" aria-label="唱片图，七天场次从周一开始顺时针排列">
+        <div className="chart-head"><span>唱片上的七天</span><span>内圈 0 · 外圈 {recordMax} 场</span></div>
+        <div className="vinyl" aria-hidden="true">
+          <svg viewBox="0 0 400 400">
+            <circle cx="200" cy="200" r="196" className="week-disc"/>
+            <g className="vinyl-marks">
+              {Array.from({ length: 28 }, (_, i) => <circle key={i} cx="200" cy="200" r={76 + i * 4.1} className="week-groove"/>)}
+              <path d="M 54,115 A 168,168 0 0 1 134,44 M 346,285 A 168,168 0 0 1 266,356" className="week-reflection"/>
+            </g>
+            {[0, 50, 100, 150, recordMax].map(n => <circle key={n} cx="200" cy="200" r={ring(n)} className="week-ring"/>)}
+            {weekday.map(([label, n], i) => {
+              const angle = sliceAngle(i)
+              const [x1, y1] = point(angle, inner)
+              const [x2, y2] = point(angle, ring(n))
+              const [xEnd, yEnd] = point(angle, outer)
+              const [labelX, labelY] = point(angle, 162)
+              const current = day === i
+              const className = 'week-track' + (i >= 3 ? ' week-track-late' : '') + (current ? ' week-track-selected' : day === null ? '' : ' week-track-muted')
+              return <g key={label} className={className}>
+                <line x1={x1} y1={y1} x2={xEnd} y2={yEnd} className="week-slot"/>
+                <line x1={x1} y1={y1} x2={x2} y2={y2} className="week-bar"/>
+                <circle cx={x2} cy={y2} r="2" className="week-pin"/>
+                {current && <rect x={labelX - 25} y={labelY - 23} width="50" height="46" rx="7" className="week-cue"/>}
+                <text x={labelX} y={labelY - 3} className="week-track-day">{label}</text>
+                <text x={labelX} y={labelY + 17} className="week-track-value">{n}</text>
+              </g>
+            })}
+            <circle cx="200" cy="200" r="60" className="week-record-label"/>
+            <circle cx="200" cy="200" r="52" className="week-record-label-ring"/>
+          </svg>
+          <div className="vinyl-text"><b>{day === null ? fmt(lateWeek / weekTotal * 100, 0) + '%' : count}</b><span>{day === null ? '周四至周日' : weekday[day][0] + ' / 场'}</span></div>
+        </div>
+        <figcaption className="week-key"><span>从周一顺时针读，刻槽越长，演出场次越多。</span><span><i aria-hidden="true"/>暖色为周四至周日</span></figcaption>
+      </figure>
       <figure className="week-list" aria-label="按星期分组的在售演出场次">
-        <div className="chart-head"><span>一周七天 / 场</span><button className="text-control" aria-pressed={day === null} onClick={() => setDay(null)}>看四天合计 <span aria-hidden="true">↗</span></button></div>
+        <div className="chart-head"><span>按星期查看 / 场</span><button className="text-control" aria-pressed={day === null} onClick={() => setDay(null)}>看四天合计 <span aria-hidden="true">↗</span></button></div>
         {weekday.map(([label, n], i) => <button key={label} className={'day-row ' + (i >= 3 ? 'day-late' : '')} aria-pressed={day === i} onClick={() => setDay(day === i ? null : i)}>
-          <span>{label}</span><svg aria-hidden="true" viewBox="0 0 100 8" preserveAspectRatio="none"><rect className="guide" width="100" height="8"/><rect data-grow="" width={n / 175 * 100} height="8"/></svg><b>{n}</b>
+          <span>{label}</span><svg aria-hidden="true" viewBox="0 0 100 8" preserveAspectRatio="none"><rect className="guide" width="100" height="8"/><rect data-grow="" width={n / recordMax * 100} height="8"/></svg><b>{n}</b>
         </button>)}
         <figcaption aria-live="polite">{day === null ? '周四至周日' : weekday[day][0]} · {count} / {weekTotal} 场 · {pct(count, weekTotal)}</figcaption>
       </figure>
@@ -328,7 +369,8 @@ function Notes() {
         <h3>怎样读这些数</h3>
         <details open><summary>全国统计与两类合计</summary><p>全国营业性演出大盘采用行业协会公布的口径，2025 年为 616.55 亿元。结构图按两类演出各自合计换算。大型演出全年约 0.30 万场，中小型约 4.41 万场，采用公开报告值。观演人次包含同一观众多次入场。</p></details>
         <details><summary>在售快照与单园区</summary><p>480 场、城市排行、各日分布和南京 1701 汇总沿用原作业。留存日期为 2026 年 12 月 7 日，未提供逐条页面与抽样框，无法独立还原。图中百分率按留存汇总计算。原稿的前五城占比更正为 242 ÷ 480 = 50.4%。</p></details>
-        <details><summary>照片与字体许可</summary><p>照片沿用原作业内嵌素材。原作者集体标注 Unsplash、Pexels 和新浪娱乐，单张作者、原始链接与授权未注明。</p><p>本网站使用 HarmonyOS Sans。<a href="https://developer.huawei.com/consumer/cn/design/resource/" target="_blank" rel="noreferrer">华为官方资源 ↗</a></p><pre className="font-terms" lang="en" tabIndex={0} aria-label="HarmonyOS Sans 完整许可">{fontTerms}</pre></details>
+        <details><summary>照片与字体许可</summary><p>照片沿用原作业内嵌素材。原作者集体标注 Unsplash、Pexels 和新浪娱乐，单张作者、原始链接与授权未注明。</p><pre className="font-terms" lang="en" tabIndex={0} aria-label="HarmonyOS Sans 完整许可">{fontTerms}</pre></details>
+        <p className="font-credit">本网站使用 HarmonyOS Sans。<a href="https://developer.huawei.com/consumer/cn/design/resource/" target="_blank" rel="noreferrer">华为官方字体 ↗</a></p>
       </div>
     </div>
   </Chapter>
@@ -336,6 +378,7 @@ function Notes() {
 
 export function App() {
   const [active, setActive] = useState(0)
+  const [pastHero, setPastHero] = useState(false)
   const [motionOff, setMotionOff] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [prefersReduced, setPrefersReduced] = useState(motionOff)
   const app = useRef<HTMLDivElement>(null)
@@ -344,6 +387,8 @@ export function App() {
   const progress = useRef<HTMLDivElement>(null)
   const menuList = useRef<HTMLElement>(null)
   const ribbon = useRef<HTMLDivElement>(null)
+  const motion = useRef(motionOff)
+  useEffect(() => { motion.current = motionOff }, [motionOff])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -368,6 +413,9 @@ export function App() {
       const max = document.documentElement.scrollHeight - window.innerHeight
       if (max - window.scrollY < 8) index = 10
       setActive(index)
+      const heroBottom = document.getElementById('opening')?.getBoundingClientRect().bottom ?? Infinity
+      const mastBottom = app.current?.querySelector('.mast')?.getBoundingClientRect().bottom ?? 0
+      setPastHero(heroBottom <= mastBottom + 1)
       if (progress.current) progress.current.style.transform = 'scaleX(' + Math.min(1, Math.max(0, window.scrollY / Math.max(1, max))) + ')'
     }
     const schedule = () => { if (!requested) { requested = true; frame = requestAnimationFrame(update) } }
@@ -395,7 +443,7 @@ export function App() {
         if (along.length) gsap.from(along, { scaleX: .12, transformOrigin: 'left center', duration: .78, stagger: .044, ease: 'power3.out', scrollTrigger: { trigger: along[0].closest('figure') || section, start: 'top 88%', once: true } })
         if (rise.length) gsap.from(rise, { scaleY: .10, transformOrigin: 'center bottom', duration: .72, stagger: .095, ease: 'power3.out', scrollTrigger: { trigger: rise[0].closest('figure') || section, start: 'top 88%', once: true } })
         if (diverge.length) gsap.from(diverge, { scaleX: 0, transformOrigin: (i) => i === 2 ? 'right center' : 'left center', duration: .70, stagger: .09, scrollTrigger: { trigger: diverge[0].closest('figure') || section, start: 'top 88%', once: true } })
-        if (trace.length) gsap.fromTo(trace, { strokeDasharray: '1', strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1, ease: 'power2.out', scrollTrigger: { trigger: trace[0].closest('figure') || section, start: 'top 88%', once: true } })
+        if (trace.length) gsap.to(trace, { attr: { width: 73 }, duration: .82, ease: 'power2.out', scrollTrigger: { trigger: trace[0].closest('figure') || section, start: 'top 88%', once: true } })
       })
       if (!short) gsap.from('.vinyl-marks', { rotate: -23, transformOrigin: 'center', ease: 'power2.out', duration: .85, scrollTrigger: { trigger: '.vinyl', start: 'top 85%', once: true } })
       if (!short) gsap.to('.poster-window img', { yPercent: 3, scale: 1.06, ease: 'none', scrollTrigger: { trigger: '.poster', start: 'top top+=73', end: 'bottom top+=73', scrub: .32 } })
@@ -404,24 +452,39 @@ export function App() {
   }, [motionOff])
 
   useEffect(() => {
-    const move = () => {
+    let ticket: gsap.core.Tween | undefined
+    const move = (event?: HashChangeEvent) => {
       const hash = window.location.hash.slice(1)
       const el = chapters.some(([id]) => id === hash) ? document.getElementById(hash) : null
-      if (el) el.focus({ preventScroll: true })
+      if (!el) return
+      el.focus({ preventScroll: true })
+      ticket?.scrollTrigger?.kill()
+      ticket?.kill()
+      const stamp = el.querySelector('.chapter-register')
+      if (event && stamp && !motion.current) {
+        ticket = gsap.fromTo(stamp, { '--check': 0 }, {
+          '--check': 1, ease: 'power2.inOut', duration: .74,
+          scrollTrigger: { trigger: stamp, start: 'top 79%', end: 'bottom 10%', once: true },
+        })
+      }
     }
     const initial = window.location.hash.slice(1)
     if (initial && chapters.some(([id]) => id === initial)) {
       requestAnimationFrame(() => { document.getElementById(initial)?.scrollIntoView({ behavior: 'instant' }); move() })
     }
     window.addEventListener('hashchange', move)
-    return () => window.removeEventListener('hashchange', move)
+    return () => {
+      window.removeEventListener('hashchange', move)
+      ticket?.scrollTrigger?.kill()
+      ticket?.kill()
+    }
   }, [])
   return <div ref={app} className={'site ' + (motionOff ? 'motion-off' : '')}>
     <a className="skip" href="#distribution">跳到数据正文</a>
     <header className="mast">
       <div className="mast-inner">
         <a href="#opening" className="brand" aria-label="票根以外，回到开场"><Logo/><span>票根以外<small>BEYOND THE TICKET</small></span></a>
-        <div className="mast-edition"><b>音乐现场</b><span/>数据调查 / VOL. 01</div>
+        <div className="mast-edition"><i aria-hidden="true"/><b>从看台到舞台前</b><i aria-hidden="true"/></div>
         <div className="mast-controls">
           <button className="motion-toggle" disabled={prefersReduced} aria-pressed={motionOff} onClick={() => setMotionOff(x => !x)}><span className={motionOff ? 'off' : ''}/> <span>{motionOff ? '动效关' : '动效开'}</span></button>
           <button ref={menu} className="toc-button" aria-controls="toc" aria-haspopup="dialog" onClick={() => { drawer.current?.showModal(); menuList.current?.querySelector<HTMLElement>('[aria-current="location"]')?.focus() }}><i aria-hidden="true"/>目录</button>
@@ -441,8 +504,15 @@ export function App() {
         <div ref={ribbon} className="ribbon-scroll">{chapters.map(([id, label], i) => <a key={id} href={'#' + id} aria-current={active === i ? 'location' : undefined}><span>{String(i).padStart(2, '0')}</span>{label}</a>)}</div>
       </nav>
       {active > 0 && <nav className="edge-index" aria-label="快速跳转章节"><span>{String(active).padStart(2, '0')}</span>{chapters.map(([id, label], i) => <a key={id} href={'#' + id} aria-current={active === i ? 'location' : undefined} aria-label={label}><i/><b>{label}</b></a>)}</nav>}
-      <Distribution/><Efficiency/><Prices/><Scale/><Time/><Crowd/><Week/><Cities/><Nanjing/><Notes/>
+      {[
+        <Distribution motionOff={motionOff}/>, <Efficiency motionOff={motionOff}/>,
+        <Prices/>, <Scale/>, <Time/>, <Crowd/>, <Week/>, <Cities/>, <Nanjing/>, <Notes/>,
+      ].map((page, index) => <div className="chapter-spread" key={chapters[index + 1][0]}>
+        <ChapterSeam index={index} motionOff={motionOff}/>
+        {page}
+      </div>)}
     </main>
-    <footer className="footer"><span><Logo/> 票根以外</span><span>现场音乐数据可视化 · 使用 HarmonyOS Sans 字体</span><a href="#opening">回到开场 <Arrow direction="up"/></a></footer>
+    <footer className="footer"><span><Logo/> 票根以外</span><span>现场音乐数据可视化</span></footer>
+    {pastHero && <aside className="return-dock" aria-label="浮动导航"><a href="#opening" aria-label="回到开场"><span className="dock-label">回到开场</span><span className="dock-icon"><Arrow direction="up"/></span></a></aside>}
   </div>
 }

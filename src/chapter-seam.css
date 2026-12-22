@@ -1,0 +1,63 @@
+.chapter-seam {
+  --seam-position: 1;
+  position: relative;
+  min-width: 0;
+  padding: clamp(16px, 2.3vw, 36px) max(var(--gutter), env(safe-area-inset-right)) 16px max(var(--gutter), env(safe-area-inset-left));
+  background: #eeece4;
+  border-block: 1px solid #d8d5c9;
+}
+.seam-body,.seam-serial { max-width: 1500px; margin-inline: auto; }
+.seam-body {
+  display: grid; grid-template-columns: minmax(78px, .18fr) minmax(0,1.2fr) minmax(78px,.18fr);
+  min-height: clamp(123px, 13vw, 194px);
+  background: linear-gradient(91deg,#f7f6ef,#fefdf9 47%,#f3f1ea);
+  border-block: 1px solid #c0bcad;
+  position: relative;
+  isolation: isolate;
+}
+.seam-body::before,.seam-body::after {
+  content: ''; z-index: 2; pointer-events: none; position: absolute; top: 0;
+  width: 7px; height: 100%;
+  background: radial-gradient(circle closest-side,#eeece4 92%,transparent) center top/7px 12px repeat-y;
+}
+.seam-body::before { left: -4px; }
+.seam-body::after { right: -4px; }
+.seam-source,.seam-destination {
+  position: relative; z-index: 1; align-self: stretch; display: flex;
+  flex-direction: column; justify-content: center; padding-inline: clamp(9px, 2.2vw, 36px);
+  font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.seam-source { border-right: 1px dashed #bbb8ab; color: #54595a; }
+.seam-destination { align-items: flex-end; border-left: 1px dashed #bbb8ab; color: var(--blue); }
+.seam-source span,.seam-destination span { letter-spacing: .12em; font-size: 12px; white-space: nowrap; font-weight: 720; }
+.seam-source b,.seam-destination b { font-size: clamp(23px,3.1vw,51px); font-weight: 850; letter-spacing: -.08em; margin-top: 5px; white-space: nowrap; }
+.seam-press { min-width: 0; position: relative; display: grid; place-items: center; overflow: hidden; }
+.seam-press svg { position: absolute; inset: 5px 0 10px; width: 100%; height: calc(100% - 15px); }
+.seam-rules { fill: none; stroke: #817e6d; stroke-opacity: .21; stroke-width: 1; stroke-dasharray: 1 5; }
+.impression { fill: none; stroke: var(--blue); stroke-opacity: .72; stroke-width: 1.15; stroke-linejoin: round; }
+.impression-0,.impression-1,.impression-6 { stroke: var(--rust-text); }
+.impression-2,.impression-5 { stroke-opacity: .40; }
+.impression-3 { stroke-width: 1.9; stroke-opacity: .95; }
+.seam-caption {
+  justify-self: center; align-self: end; z-index: 1; position: relative;
+  margin-bottom: 10px; padding: 1px 8px 0; background: #fdfbf5; color: var(--ink);
+  font-size: 12px; font-weight: 740; letter-spacing: .075em; white-space: nowrap;
+}
+.seam-scan {
+  position: absolute; inset: 0 auto 0 0; width: 100%; pointer-events: none;
+  background: linear-gradient(90deg,transparent 44%,#fcfbf7ac 49.9%,#466c842d 50%,#fff7 50.3%,transparent 56%);
+  transform: translateX(calc((var(--seam-position) - .5) * 122%));
+  opacity: var(--seam-glow, 0);
+}
+.seam-serial { display: flex; align-items: center; justify-content: flex-end; gap: 7px; padding-top: 5px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .10em; }
+.seam-serial i { width: 16px; height: 1px; background: currentColor; }
+.motion-off .seam-scan { display: none; }
+@media (max-width: 650px) {
+  .chapter-seam { padding-block: 14px 10px; }
+  .seam-body { grid-template-columns: 58px minmax(0, 1fr) 58px; min-height: 110px; }
+  .seam-source,.seam-destination { padding-inline: 7px; }
+  .seam-source b,.seam-destination b { font-size: 20px; }
+  .seam-source span,.seam-destination span { font-size: 10px; letter-spacing: 0; }
+  .seam-caption { font-size: 10px; margin-bottom: 8px; letter-spacing: 0; padding-inline: 4px; }
+  .seam-serial { font-size: 10px; }
+}

@@ -1,0 +1,97 @@
+.week-record {
+  --record-disc: #1b2226;
+  --record-ink: #f7f6f0;
+  --record-warm: #f0ac95;
+  margin: 0;
+}
+.week-record .vinyl {
+  margin-block: clamp(10px, 1.3vw, 20px);
+  transform: none;
+}
+.week-record .vinyl-text {
+  transform: translate(-50%, -50%);
+}
+.week-record .vinyl-text b {
+  font-size: clamp(30px, 8.5vw, 58px);
+}
+.week-record .vinyl-text span {
+  font-size: clamp(11px, 1.15vw, 15px);
+}
+.week-disc { fill: var(--record-disc); }
+.week-groove,
+.week-reflection,
+.week-ring {
+  fill: none;
+  stroke: #485257;
+  stroke-width: 0.75;
+}
+.week-reflection {
+  stroke: #5f6b70;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+.week-ring {
+  stroke: #819094;
+  stroke-width: 0.85;
+  stroke-dasharray: 2 3;
+}
+.week-record-label { fill: #f8f7f3; }
+.week-record-label-ring {
+  fill: none;
+  stroke: #9b9a92;
+  stroke-dasharray: 2 3;
+}
+.week-track {
+  --track-color: var(--record-ink);
+  color: var(--track-color);
+}
+.week-track-late { --track-color: var(--record-warm); }
+.week-slot, .week-bar { stroke-width: 11; }
+.week-slot { stroke: #3e4c52; }
+.week-bar { stroke: currentColor; }
+.week-pin, .week-track-value, .week-track-day { fill: currentColor; }
+.week-bar, .week-pin { transition: opacity 180ms ease-in-out; }
+.week-track-muted :is(.week-bar, .week-pin) { opacity: 0.57; }
+.week-track-selected :is(.week-slot, .week-bar) { stroke-width: 15; }
+.week-cue {
+  fill: var(--record-disc);
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.week-track-day, .week-track-value {
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--record-disc);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.week-track-day { font-size: 17px; font-weight: 670; }
+.week-track-value { font-size: 20px; font-weight: 850; }
+.week-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 15px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.week-key > span + span { white-space: nowrap; }
+.week-key i {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: var(--rust-text);
+}
+@media (max-width: 600px) {
+  .week-record .vinyl { width: min(100%, 360px); }
+  .week-record .week-key { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .week-bar, .week-pin { transition: none; }
+}
+.motion-off .week-bar, .motion-off .week-pin { transition: none; }

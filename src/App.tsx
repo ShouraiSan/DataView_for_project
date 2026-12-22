@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { ChapterSeam } from './ChapterSeam'
+import { firstTicket, TicketSplash } from './TicketSplash'
+import { useChapterPaging } from './useChapterPaging'
 import { chapters, market, marketRows, percent, ticketPrices, annual, weekday, weekTotal, lateWeek, cities, spaces, sources } from './data'
 import hero from './assets/hero-stage.webp'
 import arena from './assets/arena.webp'
@@ -381,18 +383,28 @@ export function App() {
   const [pastHero, setPastHero] = useState(false)
   const [motionOff, setMotionOff] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [prefersReduced, setPrefersReduced] = useState(motionOff)
+  const [pagingOn, setPagingOn] = useState(true)
+  const [splashOpen, setSplashOpen] = useState(firstTicket)
   const app = useRef<HTMLDivElement>(null)
   const drawer = useRef<HTMLDialogElement>(null)
   const menu = useRef<HTMLButtonElement>(null)
   const progress = useRef<HTMLDivElement>(null)
   const menuList = useRef<HTMLElement>(null)
   const ribbon = useRef<HTMLDivElement>(null)
+  const footer = useRef<HTMLElement>(null)
   const motion = useRef(motionOff)
+  const heroPlayed = useRef(false)
+  const chapterPaging = pagingOn && !motionOff
+  useChapterPaging(app, chapterPaging && !splashOpen)
   useEffect(() => { motion.current = motionOff }, [motionOff])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => { setMotionOff(media.matches); setPrefersReduced(media.matches) }
+    const sync = () => {
+      setMotionOff(media.matches)
+      setPrefersReduced(media.matches)
+      if (media.matches) setSplashOpen(false)
+    }
     media.addEventListener('change', sync)
     return () => media.removeEventListener('change', sync)
   }, [])
@@ -416,25 +428,46 @@ export function App() {
       const heroBottom = document.getElementById('opening')?.getBoundingClientRect().bottom ?? Infinity
       const mastBottom = app.current?.querySelector('.mast')?.getBoundingClientRect().bottom ?? 0
       setPastHero(heroBottom <= mastBottom + 1)
+      if (footer.current && app.current) {
+        const viewportBottom = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight
+        const footerTop = footer.current.getBoundingClientRect().top
+        app.current.style.setProperty('--dock-lift', Math.max(0, Math.ceil(viewportBottom - footerTop)) + 'px')
+      }
       if (progress.current) progress.current.style.transform = 'scaleX(' + Math.min(1, Math.max(0, window.scrollY / Math.max(1, max))) + ')'
     }
     const schedule = () => { if (!requested) { requested = true; frame = requestAnimationFrame(update) } }
     update()
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
+    const visualViewport = window.visualViewport
+    visualViewport?.addEventListener('resize', schedule)
+    visualViewport?.addEventListener('scroll', schedule)
     const observer = new ResizeObserver(schedule)
     if (app.current) observer.observe(app.current)
-    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); observer.disconnect(); cancelAnimationFrame(frame) }
+    return () => {
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      visualViewport?.removeEventListener('resize', schedule)
+      visualViewport?.removeEventListener('scroll', schedule)
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
   }, [])
+  useEffect(() => {
+    if (!app.current || motionOff || splashOpen || heroPlayed.current || (window.location.hash && window.location.hash !== '#opening')) return
+    heroPlayed.current = true
+    const short = window.matchMedia('(max-width: 720px)').matches
+    const ctx = gsap.context(() => {
+      gsap.from('.title-row > span', { y: short ? 30 : 72, opacity: .30, stagger: .075, duration: short ? .54 : .78, ease: 'power3.out' })
+      gsap.fromTo('.poster-window', { '--tear': short ? '12%' : '20%' }, { '--tear': '0%', duration: short ? .62 : .95, ease: 'power3.out' })
+    }, app.current)
+    return () => ctx.revert()
+  }, [motionOff, splashOpen])
   useEffect(() => {
     if (!app.current || motionOff) return
     const scope = app.current
     const ctx = gsap.context(() => {
       const short = window.matchMedia('(max-width: 720px)').matches
-      if (!window.location.hash || window.location.hash === '#opening') {
-        gsap.from('.title-row > span', { y: short ? 30 : 72, opacity: .30, stagger: .075, duration: short ? .54 : .78, ease: 'power3.out' })
-        gsap.fromTo('.poster-window', { '--tear': short ? '12%' : '20%' }, { '--tear': '0%', duration: short ? .62 : .95, ease: 'power3.out' })
-      }
       gsap.utils.toArray<HTMLElement>('.chapter', scope).forEach(section => {
         const along = section.querySelectorAll('[data-grow]')
         const rise = section.querySelectorAll('[data-rise]')
@@ -494,6 +527,16 @@ export function App() {
     </header>
     <dialog id="toc" ref={drawer} className="toc" aria-labelledby="toc-title" onClick={e => { if (e.target === e.currentTarget) drawer.current?.close() }} onClose={() => menu.current?.focus({ preventScroll: true })}>
       <div className="toc-inner"><div className="toc-head"><div><small>INDEX / VOL. 01</small><h2 id="toc-title">检票口</h2></div><button onClick={() => drawer.current?.close()} aria-label="关闭目录">×</button></div>
+        <div className="toc-settings">
+          <button type="button" role="switch" aria-checked={chapterPaging} aria-label="按章翻页" disabled={motionOff} onClick={() => setPagingOn(v => !v)}><i aria-hidden="true"/>{chapterPaging ? '按章翻页' : '自由滚动'}</button>
+          <button type="button" disabled={motionOff} onClick={() => {
+            drawer.current?.close()
+            if (window.location.hash !== '#opening') history.replaceState(null, '', '#opening')
+            window.scrollTo({ top: 0, behavior: 'instant' })
+            heroPlayed.current = false
+            setSplashOpen(true)
+          }}>重播开屏 <span aria-hidden="true">↗</span></button>
+        </div>
         <nav aria-label="章节目录" ref={menuList}>{chapters.map(([id, label, title], i) => <a key={id} href={'#' + id} aria-current={active === i ? 'location' : undefined} onClick={() => { drawer.current?.close(); requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true })) }}><span>{String(i).padStart(2, '0')}</span><b>{label}</b><span>{title}</span><Arrow/></a>)}</nav>
       </div>
     </dialog>
@@ -512,7 +555,8 @@ export function App() {
         {page}
       </div>)}
     </main>
-    <footer className="footer"><span><Logo/> 票根以外</span><span>现场音乐数据可视化</span></footer>
+    <footer className="footer" ref={footer}><span><Logo/> 票根以外</span><span>现场音乐数据可视化</span></footer>
     {pastHero && <aside className="return-dock" aria-label="浮动导航"><a href="#opening" aria-label="回到开场"><span className="dock-label">回到开场</span><span className="dock-icon"><Arrow direction="up"/></span></a></aside>}
+    {splashOpen && !motionOff && <TicketSplash onDone={() => setSplashOpen(false)}/>}
   </div>
 }

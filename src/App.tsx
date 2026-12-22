@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { ChapterSeam } from './ChapterSeam'
-import { firstTicket, TicketSplash } from './TicketSplash'
+import { prepareOpening, releaseTicket, splashIsOpen } from './startup'
 import { useChapterPaging } from './useChapterPaging'
+import { measureReading, type ReadingGeometry } from './readingGeometry'
 import { chapters, market, marketRows, percent, ticketPrices, annual, weekday, weekTotal, lateWeek, cities, spaces, sources } from './data'
 import hero from './assets/hero-stage.webp'
 import arena from './assets/arena.webp'
@@ -378,32 +379,41 @@ function Notes() {
   </Chapter>
 }
 
+const HeroPage = memo(Hero)
+const pages = [memo(Distribution), memo(Efficiency), memo(Prices), memo(Scale), memo(Time), memo(Crowd), memo(Week), memo(Cities), memo(Nanjing), memo(Notes)]
+
 export function App() {
   const [active, setActive] = useState(0)
   const [pastHero, setPastHero] = useState(false)
   const [motionOff, setMotionOff] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [prefersReduced, setPrefersReduced] = useState(motionOff)
   const [pagingOn, setPagingOn] = useState(true)
-  const [splashOpen, setSplashOpen] = useState(firstTicket)
+  const [splashOpen, setSplashOpen] = useState(splashIsOpen)
   const app = useRef<HTMLDivElement>(null)
   const drawer = useRef<HTMLDialogElement>(null)
   const menu = useRef<HTMLButtonElement>(null)
   const progress = useRef<HTMLDivElement>(null)
   const menuList = useRef<HTMLElement>(null)
   const ribbon = useRef<HTMLDivElement>(null)
-  const footer = useRef<HTMLElement>(null)
+  const layout = useRef<ReadingGeometry | null>(null)
   const motion = useRef(motionOff)
   const heroPlayed = useRef(false)
   const chapterPaging = pagingOn && !motionOff
-  useChapterPaging(app, chapterPaging && !splashOpen)
+  useChapterPaging(app, layout, !motionOff && !splashOpen, chapterPaging)
   useEffect(() => { motion.current = motionOff }, [motionOff])
+  useEffect(() => {
+    const finished = () => setSplashOpen(false)
+    window.addEventListener('ticket:revealed', finished)
+    if (app.current) void prepareOpening(app.current)
+    return () => window.removeEventListener('ticket:revealed', finished)
+  }, [])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     const sync = () => {
       setMotionOff(media.matches)
       setPrefersReduced(media.matches)
-      if (media.matches) setSplashOpen(false)
+      if (media.matches) releaseTicket()
     }
     media.addEventListener('change', sync)
     return () => media.removeEventListener('change', sync)
@@ -416,39 +426,48 @@ export function App() {
     strip.scrollTo({ left: strip.scrollLeft + itemRect.left - stripRect.left - (stripRect.width - itemRect.width) / 2, behavior: motionOff ? 'instant' : 'smooth' })
   }, [active, motionOff])
   useEffect(() => {
-    let requested = false, frame = 0
+    const root = app.current
+    if (!root) return
+    let requested = false, dirty = true, frame = 0, chapter = -1, afterHero = false, lift = -1
     const update = () => {
       requested = false
+      if (dirty || !layout.current) { layout.current = measureReading(root); dirty = false }
+      const { stops, max, height, mastBottom, footerTop } = layout.current
+      const y = window.scrollY
       let index = 0
-      const target = Math.min(window.innerHeight * .40, 400)
-      chapters.forEach(([id], i) => { if ((document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= target) index = i })
-      const max = document.documentElement.scrollHeight - window.innerHeight
-      if (max - window.scrollY < 8) index = 10
-      setActive(index)
-      const heroBottom = document.getElementById('opening')?.getBoundingClientRect().bottom ?? Infinity
-      const mastBottom = app.current?.querySelector('.mast')?.getBoundingClientRect().bottom ?? 0
-      setPastHero(heroBottom <= mastBottom + 1)
-      if (footer.current && app.current) {
-        const viewportBottom = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight
-        const footerTop = footer.current.getBoundingClientRect().top
-        app.current.style.setProperty('--dock-lift', Math.max(0, Math.ceil(viewportBottom - footerTop)) + 'px')
+      const threshold = y + Math.min(height * .40, 400)
+      for (let i = 1; i < stops.length && stops[i].top <= threshold; i++) index = i
+      if (max - y < 8) index = 10
+      if (index !== chapter) { chapter = index; setActive(index) }
+      const passed = (stops[0]?.bottom ?? Infinity) - y <= mastBottom + 1
+      if (passed !== afterHero) { afterHero = passed; setPastHero(passed) }
+      const vv = window.visualViewport
+      const viewportBottom = y + (vv ? vv.offsetTop + vv.height : height)
+      const nextLift = Math.max(0, Math.ceil(viewportBottom - footerTop))
+      if (nextLift !== lift) {
+        lift = nextLift
+        root.style.setProperty('--dock-lift', lift + 'px')
       }
-      if (progress.current) progress.current.style.transform = 'scaleX(' + Math.min(1, Math.max(0, window.scrollY / Math.max(1, max))) + ')'
+      if (progress.current) progress.current.style.transform = 'scaleX(' + Math.min(1, Math.max(0, y / Math.max(1, max))) + ')'
     }
     const schedule = () => { if (!requested) { requested = true; frame = requestAnimationFrame(update) } }
+    const invalidate = () => { dirty = true; schedule() }
     update()
     window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
+    window.addEventListener('resize', invalidate)
     const visualViewport = window.visualViewport
-    visualViewport?.addEventListener('resize', schedule)
+    visualViewport?.addEventListener('resize', invalidate)
     visualViewport?.addEventListener('scroll', schedule)
-    const observer = new ResizeObserver(schedule)
-    if (app.current) observer.observe(app.current)
+    document.fonts.addEventListener('loadingdone', invalidate)
+    const observer = new ResizeObserver(invalidate)
+    observer.observe(root)
+    root.querySelectorAll('main section, .mast, .footer').forEach(el => observer.observe(el))
     return () => {
       window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      visualViewport?.removeEventListener('resize', schedule)
+      window.removeEventListener('resize', invalidate)
+      visualViewport?.removeEventListener('resize', invalidate)
       visualViewport?.removeEventListener('scroll', schedule)
+      document.fonts.removeEventListener('loadingdone', invalidate)
       observer.disconnect()
       cancelAnimationFrame(frame)
     }
@@ -466,22 +485,30 @@ export function App() {
   useEffect(() => {
     if (!app.current || motionOff) return
     const scope = app.current
-    const ctx = gsap.context(() => {
-      const short = window.matchMedia('(max-width: 720px)').matches
-      gsap.utils.toArray<HTMLElement>('.chapter', scope).forEach(section => {
-        const along = section.querySelectorAll('[data-grow]')
-        const rise = section.querySelectorAll('[data-rise]')
-        const diverge = section.querySelectorAll('[data-diverge]')
-        const trace = section.querySelectorAll('[data-trace]')
-        if (along.length) gsap.from(along, { scaleX: .12, transformOrigin: 'left center', duration: .78, stagger: .044, ease: 'power3.out', scrollTrigger: { trigger: along[0].closest('figure') || section, start: 'top 88%', once: true } })
-        if (rise.length) gsap.from(rise, { scaleY: .10, transformOrigin: 'center bottom', duration: .72, stagger: .095, ease: 'power3.out', scrollTrigger: { trigger: rise[0].closest('figure') || section, start: 'top 88%', once: true } })
-        if (diverge.length) gsap.from(diverge, { scaleX: 0, transformOrigin: (i) => i === 2 ? 'right center' : 'left center', duration: .70, stagger: .09, scrollTrigger: { trigger: diverge[0].closest('figure') || section, start: 'top 88%', once: true } })
-        if (trace.length) gsap.to(trace, { attr: { width: 73 }, duration: .82, ease: 'power2.out', scrollTrigger: { trigger: trace[0].closest('figure') || section, start: 'top 88%', once: true } })
-      })
-      if (!short) gsap.from('.vinyl-marks', { rotate: -23, transformOrigin: 'center', ease: 'power2.out', duration: .85, scrollTrigger: { trigger: '.vinyl', start: 'top 85%', once: true } })
-      if (!short) gsap.to('.poster-window img', { yPercent: 3, scale: 1.06, ease: 'none', scrollTrigger: { trigger: '.poster', start: 'top top+=73', end: 'bottom top+=73', scrub: .32 } })
-    }, scope)
-    return () => ctx.revert()
+    const short = window.matchMedia('(max-width: 720px)').matches
+    const contexts: gsap.Context[] = []
+    const observer = new IntersectionObserver(entries => {
+      for (const { isIntersecting, target: section } of entries) {
+        if (!isIntersecting) continue
+        observer.unobserve(section)
+        contexts.push(gsap.context(() => {
+          const along = section.querySelectorAll('[data-grow]')
+          const rise = section.querySelectorAll('[data-rise]')
+          const diverge = section.querySelectorAll('[data-diverge]')
+          const trace = section.querySelectorAll('[data-trace]')
+          if (along.length) gsap.from(along, { scaleX: .12, transformOrigin: 'left center', duration: .78, stagger: .044, ease: 'power3.out', scrollTrigger: { trigger: along[0].closest('figure') || section, start: 'top 88%', once: true } })
+          if (rise.length) gsap.from(rise, { scaleY: .10, transformOrigin: 'center bottom', duration: .72, stagger: .095, ease: 'power3.out', scrollTrigger: { trigger: rise[0].closest('figure') || section, start: 'top 88%', once: true } })
+          if (diverge.length) gsap.from(diverge, { scaleX: 0, transformOrigin: (i) => i === 2 ? 'right center' : 'left center', duration: .70, stagger: .09, scrollTrigger: { trigger: diverge[0].closest('figure') || section, start: 'top 88%', once: true } })
+          if (trace.length) gsap.to(trace, { attr: { width: 73 }, duration: .82, ease: 'power2.out', scrollTrigger: { trigger: trace[0].closest('figure') || section, start: 'top 88%', once: true } })
+          if (!short && section.id === 'week') gsap.from('.vinyl-marks', { rotate: -23, transformOrigin: 'center', ease: 'power2.out', duration: .85, scrollTrigger: { trigger: '.vinyl', start: 'top 85%', once: true } })
+        }, section))
+      }
+    }, { rootMargin: '72% 0px' })
+    scope.querySelectorAll('.chapter').forEach(section => observer.observe(section))
+    if (!short) contexts.push(gsap.context(() => {
+      gsap.to('.poster-window img', { yPercent: 3, scale: 1.06, ease: 'none', scrollTrigger: { trigger: '.poster', start: 'top top+=73', end: 'bottom top+=73', scrub: .32 } })
+    }, scope))
+    return () => { observer.disconnect(); contexts.forEach(context => context.revert()) }
   }, [motionOff])
 
   useEffect(() => {
@@ -529,34 +556,23 @@ export function App() {
       <div className="toc-inner"><div className="toc-head"><div><small>INDEX / VOL. 01</small><h2 id="toc-title">检票口</h2></div><button onClick={() => drawer.current?.close()} aria-label="关闭目录">×</button></div>
         <div className="toc-settings">
           <button type="button" role="switch" aria-checked={chapterPaging} aria-label="按章翻页" disabled={motionOff} onClick={() => setPagingOn(v => !v)}><i aria-hidden="true"/>{chapterPaging ? '按章翻页' : '自由滚动'}</button>
-          <button type="button" disabled={motionOff} onClick={() => {
-            drawer.current?.close()
-            if (window.location.hash !== '#opening') history.replaceState(null, '', '#opening')
-            window.scrollTo({ top: 0, behavior: 'instant' })
-            heroPlayed.current = false
-            setSplashOpen(true)
-          }}>重播开屏 <span aria-hidden="true">↗</span></button>
         </div>
         <nav aria-label="章节目录" ref={menuList}>{chapters.map(([id, label, title], i) => <a key={id} href={'#' + id} aria-current={active === i ? 'location' : undefined} onClick={() => { drawer.current?.close(); requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true })) }}><span>{String(i).padStart(2, '0')}</span><b>{label}</b><span>{title}</span><Arrow/></a>)}</nav>
       </div>
     </dialog>
     <main>
-      <Hero motionOff={motionOff}/>
+      <HeroPage motionOff={motionOff}/>
       <nav className={'chapter-ribbon ' + (active > 0 ? 'ribbon-on' : '')} aria-label="阅读进度与章节导航">
         <span className="ribbon-title">章节 <b>{String(active).padStart(2, '0')}</b> / 10</span>
         <div ref={ribbon} className="ribbon-scroll">{chapters.map(([id, label], i) => <a key={id} href={'#' + id} aria-current={active === i ? 'location' : undefined}><span>{String(i).padStart(2, '0')}</span>{label}</a>)}</div>
       </nav>
       {active > 0 && <nav className="edge-index" aria-label="快速跳转章节"><span>{String(active).padStart(2, '0')}</span>{chapters.map(([id, label], i) => <a key={id} href={'#' + id} aria-current={active === i ? 'location' : undefined} aria-label={label}><i/><b>{label}</b></a>)}</nav>}
-      {[
-        <Distribution motionOff={motionOff}/>, <Efficiency motionOff={motionOff}/>,
-        <Prices/>, <Scale/>, <Time/>, <Crowd/>, <Week/>, <Cities/>, <Nanjing/>, <Notes/>,
-      ].map((page, index) => <div className="chapter-spread" key={chapters[index + 1][0]}>
+      {pages.map((Page, index) => <div className="chapter-spread" key={chapters[index + 1][0]}>
         <ChapterSeam index={index} motionOff={motionOff}/>
-        {page}
+        <Page motionOff={motionOff}/>
       </div>)}
     </main>
-    <footer className="footer" ref={footer}><span><Logo/> 票根以外</span><span>现场音乐数据可视化</span></footer>
+    <footer className="footer"><span><Logo/> 票根以外</span><span>现场音乐数据可视化</span></footer>
     {pastHero && <aside className="return-dock" aria-label="浮动导航"><a href="#opening" aria-label="回到开场"><span className="dock-label">回到开场</span><span className="dock-icon"><Arrow direction="up"/></span></a></aside>}
-    {splashOpen && !motionOff && <TicketSplash onDone={() => setSplashOpen(false)}/>}
   </div>
 }

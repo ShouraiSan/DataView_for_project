@@ -8,10 +8,62 @@
     <meta name="description" content="票根以外是一份现场音乐的视觉数据调查。从大型演出的市场账本，到 480 场 Livehouse 演出的在售时间表。">
     <title>票根以外 | 现场音乐的数据调查</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%2317191c' d='M4 9h40v10a5 5 0 0 0 0 10v10H4V29a5 5 0 0 0 0-10z'/%3E%3Cpath stroke='%23fff' stroke-width='2' stroke-dasharray='3 3' d='M33 12v24'/%3E%3C/svg%3E">
+    <!-- ticket-startup-style -->
+    <script>
+      (() => {
+        const page = document.documentElement
+        const hash = location.hash
+        if ((hash && hash !== '#opening') || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        try { if (sessionStorage.getItem('beyond-the-ticket.splash-seen.v2') === 'yes') return } catch {}
+        page.dataset.ticketOpening = ''
+      })()
+    </script>
   </head>
   <body>
+    <div id="ticket-splash" class="ticket-splash" role="status" aria-label="正在准备《票根以外》">
+      <div class="splash-panel splash-panel-top" aria-hidden="true"></div>
+      <div class="splash-panel splash-panel-bottom" aria-hidden="true"></div>
+      <div class="splash-frame" aria-hidden="true">
+        <div class="splash-corner splash-corner-top"><b>检票口</b><span>GATE / 00</span></div>
+        <div class="splash-corner splash-corner-bottom"><span>VOL. 01</span><b>从看台到舞台前</b></div>
+      </div>
+      <div class="splash-ticket" aria-hidden="true">
+        <div class="splash-ticket-main">
+          <div class="splash-slug splash-topline"><span>现场音乐 · 入场券</span><span>ADMIT ONE</span></div>
+          <div class="splash-slug splash-name">票根以外<span></span></div>
+          <div class="splash-slug splash-bottomline"><span>BEYOND THE TICKET</span><span>CN / 2025—26</span></div>
+          <i class="splash-scan"></i>
+        </div>
+        <div class="splash-ticket-stub">
+          <span>TICKET / 00</span>
+          <div class="splash-ticket-status">已检票</div>
+          <div class="splash-barcode"></div>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
+    <script>
+      (() => {
+        const page = document.documentElement
+        if (!page.hasAttribute('data-ticket-opening')) {
+          document.getElementById('ticket-splash')?.remove()
+          return
+        }
+        const root = document.getElementById('root')
+        root.inert = true
+        performance.mark('ticket:splash-start')
+        try { sessionStorage.setItem('beyond-the-ticket.splash-seen.v2', 'yes') } catch {}
+        setTimeout(() => {
+          if (!page.hasAttribute('data-ticket-opening')) return
+          page.removeAttribute('data-ticket-opening')
+          root.inert = false
+          document.getElementById('ticket-splash')?.remove()
+          window.dispatchEvent(new Event('ticket:revealed'))
+        }, 7000)
+      })()
+    </script>
     <noscript>打开浏览器的 JavaScript 后即可阅读《票根以外》。页面运行无需联网。</noscript>
     <script type="module" src="/src/main.tsx"></script>
+    <!-- ticket-font-payload -->
   </body>
 </html>

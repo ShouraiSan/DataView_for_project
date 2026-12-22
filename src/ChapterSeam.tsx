@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { chapters } from './data'
@@ -84,45 +84,59 @@ const makePath = (from: Point[], to: Point[], p: number) => {
   return d
 }
 const folio = (index: number) => String(index).padStart(2, '0')
+const stills = sections.map(profile => profile.map(path => makePath(path, path, 1)))
 
-export function ChapterSeam({ index, motionOff }: { index: number, motionOff: boolean }) {
+export const ChapterSeam = memo(function ChapterSeam({ index, motionOff }: { index: number, motionOff: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const from = sections[index]
   const to = sections[index + 1]
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const el = root.current, figure = svg.current
     if (!el || !figure || motionOff) return
     const paths = Array.from(figure.querySelectorAll<SVGPathElement>('[data-impression]'))
     const playhead = { value: 0 }
+    let painted = -1
+    const lastTracks = Array.from({ length: lines }, () => -1)
     const draw = () => {
       const raw = playhead.value
+      if (Math.round(raw * 1500) === painted) return
+      painted = Math.round(raw * 1500)
       el.style.setProperty('--seam-position', String(raw))
       el.style.setProperty('--seam-glow', String((1 - Math.abs(2 * raw - 1)) * .74))
       el.dataset.seamProgress = raw.toFixed(3)
       for (let i = 0; i < lines; i++) {
         const move = Math.min(1, Math.max(0, (raw - i * .028) / .83))
+        if (lastTracks[i] === move) continue
+        lastTracks[i] = move
         const eased = move * move * (3 - move * 2)
-        paths[i].setAttribute('d', makePath(from[i], to[i], eased))
+        paths[i].setAttribute('d', move === 1 ? stills[index + 1][i] : move === 0 ? stills[index][i] : makePath(from[i], to[i], eased))
       }
     }
-    const tween = gsap.to(playhead, {
-      value: 1,
-      ease: 'none',
-      onUpdate: draw,
-      scrollTrigger: { trigger: el, start: 'top 93%', end: 'bottom 28%', scrub: .24, invalidateOnRefresh: true },
-    })
-    draw()
+    let tween: gsap.core.Tween | undefined
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      tween = gsap.to(playhead, {
+        value: 1,
+        ease: 'none',
+        onUpdate: draw,
+        scrollTrigger: { trigger: el, start: 'top 93%', end: 'bottom 28%', scrub: .24, invalidateOnRefresh: true },
+      })
+      draw()
+    }, { rootMargin: '72% 0px' })
+    observer.observe(el)
     return () => {
-      tween.scrollTrigger?.kill()
-      tween.kill()
+      observer.disconnect()
+      tween?.scrollTrigger?.kill()
+      tween?.kill()
       el.style.removeProperty('--seam-position')
       el.style.removeProperty('--seam-glow')
       el.dataset.seamProgress = '1.000'
-      paths.forEach((path, i) => path.setAttribute('d', makePath(to[i], to[i], 1)))
+      paths.forEach((path, i) => path.setAttribute('d', stills[index + 1][i]))
     }
-  }, [motionOff, from, to])
+  }, [motionOff, from, to, index])
 
   return <div className="chapter-seam" ref={root} aria-hidden="true" data-seam={index} data-seam-progress="1.000">
     <div className="seam-body">
@@ -133,7 +147,7 @@ export function ChapterSeam({ index, motionOff }: { index: number, motionOff: bo
       <div className="seam-press">
         <svg ref={svg} viewBox="0 0 700 140" preserveAspectRatio="none" focusable="false">
           <path d="M28 18H672M28 70H672M28 122H672" className="seam-rules" vectorEffect="non-scaling-stroke"/>
-          {to.map((path, track) => <path key={track} data-impression="" d={makePath(path, path, 1)} className={'impression impression-' + track} vectorEffect="non-scaling-stroke"/>)}
+          {stills[index + 1].map((path, track) => <path key={track} data-impression="" d={path} className={'impression impression-' + track} vectorEffect="non-scaling-stroke"/>)}
         </svg>
         <span className="seam-scan"/>
         <span className="seam-caption">{joins[index][0]}</span>
@@ -145,4 +159,4 @@ export function ChapterSeam({ index, motionOff }: { index: number, motionOff: bo
     </div>
     <span className="seam-serial">{joins[index][1]} <i/> {folio(index + 1)} / 10</span>
   </div>
-}
+})

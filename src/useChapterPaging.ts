@@ -1,45 +1,55 @@
 import { useEffect, type RefObject } from 'react'
 import gsap from 'gsap'
-import { chapters } from './data'
+import { measureReading, type ReadingGeometry, type ReadingStop } from './readingGeometry'
 
 const quietMs = 160
 const wheelEndRoom = 20
 const nativeScroll = 'dialog, input, textarea, select, [contenteditable], .font-terms, [data-native-scroll]'
 
-type Stop = { id: string, start: number, end: number, seam: HTMLElement | null }
-
-export function useChapterPaging(site: RefObject<HTMLDivElement | null>, enabled: boolean) {
+export function useChapterPaging(
+  site: RefObject<HTMLDivElement | null>, geometry: RefObject<ReadingGeometry | null>, enabled: boolean, chapterPaging: boolean,
+) {
   useEffect(() => {
     const root = site.current
     if (!root || !enabled) return
 
     let tween: gsap.core.Timeline | undefined
+    let glideFrame = 0, glideY = 0, glideTarget = 0, lastFrameTime = 0
     let lastWheel = -Infinity, lastDirection = 0, wheelDistance = 0, gestureConsumed = false
-    let touch: { x: number, y: number, initialY: number, dir: number, landing: Stop | undefined, native: boolean } | undefined
+    let touch: { x: number, y: number, initialY: number, dir: number, landing: ReadingStop | undefined, native: boolean } | undefined
     const blocked = (target: EventTarget | null) => (
-      root.querySelector('dialog[open]') !== null ||
-      (target instanceof Element && target.closest(nativeScroll) !== null)
+      (target instanceof Element && target.closest(nativeScroll) !== null) ||
+      (document.getElementById('toc') as HTMLDialogElement | null)?.open === true
     )
-    const maxScroll = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
-    const allStops = () => {
-      const offset = window.scrollY
-      return chapters.flatMap(([id], i): Stop[] => {
-        const section = document.getElementById(id)
-        if (!section) return []
-        const box = section.getBoundingClientRect()
-        const start = i === 0 ? 0 : Math.max(0, Math.min(maxScroll(), box.top + offset - (parseFloat(getComputedStyle(section).scrollMarginTop) || 0)))
-        const end = i === 0
-          ? Math.max(0, box.bottom + offset - window.innerHeight)
-          : Math.max(start, Math.min(maxScroll(), box.bottom + offset - window.innerHeight + 18))
-        return [{ id, start, end, seam: i === 0 ? null : section.parentElement?.querySelector('.chapter-seam') ?? null }]
-      })
+    const current = () => geometry.current ?? (geometry.current = measureReading(root))
+    const write = (y: number) => window.scrollTo({ top: y, behavior: 'instant' })
+    const stopGlide = () => { cancelAnimationFrame(glideFrame); glideFrame = 0 }
+    const coast = (time: number) => {
+      const weight = 1 - Math.exp(-Math.min(32, Math.max(8, time - lastFrameTime)) / 58)
+      lastFrameTime = time
+      glideY += (glideTarget - glideY) * weight
+      if (Math.abs(glideTarget - glideY) < .65) {
+        glideFrame = 0
+        write(glideTarget)
+      } else {
+        write(glideY)
+        glideFrame = requestAnimationFrame(coast)
+      }
     }
-    const stopAt = (stops: Stop[], y: number) => {
+    const glide = (destination: number) => {
+      glideTarget = Math.max(0, Math.min(current().max, destination))
+      if (!glideFrame && Math.abs(window.scrollY - glideTarget) >= 1) {
+        glideY = window.scrollY
+        lastFrameTime = performance.now()
+        glideFrame = requestAnimationFrame(coast)
+      }
+    }
+    const stopAt = (stops: ReadingStop[], y: number) => {
       let i = 0
       while (i + 1 < stops.length && stops[i + 1].start <= y + 3) i++
       return i
     }
-    const neighbor = (stops: Stop[], direction: number, y: number, room: number) => {
+    const neighbor = (stops: ReadingStop[], direction: number, y: number, room: number) => {
       const i = stopAt(stops, y)
       const here = stops[i]
       if (!here) return
@@ -47,31 +57,27 @@ export function useChapterPaging(site: RefObject<HTMLDivElement | null>, enabled
       if (direction < 0 && y <= here.start + Math.max(28, room) && i > 0) return stops[i - 1]
     }
     const cancel = () => {
+      stopGlide()
       tween?.kill()
       tween = undefined
       delete root.dataset.chapterPaging
     }
-    const go = (target: Stop, direction: number) => {
+    const go = (target: ReadingStop, direction: number) => {
       cancel()
       const now = window.scrollY
-      const max = maxScroll()
+      const { max, stops } = current()
       const destination = Math.min(max, target.start)
       if (Math.abs(now - destination) < 3) return
-      const between = direction > 0
-        ? target.seam
-        : document.getElementById(chapters[stopAt(allStops(), now)]?.[0] ?? 'opening')?.parentElement?.querySelector('.chapter-seam')
-      const seam = between?.getBoundingClientRect()
-      const midpoint = seam ? seam.top + now + seam.height / 2 - window.innerHeight * .51 : -1
+      const midpoint = (direction > 0 ? target.seamMidpoint : stops[stopAt(stops, now)]?.seamMidpoint) ?? -1
       const hasMidpoint = midpoint > Math.min(now, destination) + 44 && midpoint < Math.max(now, destination) - 44
       const travel = { y: now }
       root.dataset.chapterPaging = target.id
-      const write = () => window.scrollTo({ top: travel.y, behavior: 'instant' })
       tween = gsap.timeline({
         onComplete: () => {
           tween = undefined
           delete root.dataset.chapterPaging
         },
-        onUpdate: write,
+        onUpdate: () => write(travel.y),
       })
       if (hasMidpoint) {
         tween.to(travel, { y: midpoint, duration: .34, ease: 'power2.in' })
@@ -83,7 +89,8 @@ export function useChapterPaging(site: RefObject<HTMLDivElement | null>, enabled
     const wheel = (event: WheelEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || blocked(event.target)) return
       if (Math.abs(event.deltaX) >= Math.abs(event.deltaY) || !event.cancelable) return
-      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1)
+      const { stops, height } = current()
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1)
       const direction = Math.sign(delta)
       const now = performance.now()
       if (now - lastWheel > quietMs) { gestureConsumed = false; wheelDistance = 0 }
@@ -95,24 +102,22 @@ export function useChapterPaging(site: RefObject<HTMLDivElement | null>, enabled
         gestureConsumed = true
         return
       }
+      event.preventDefault()
       const y = window.scrollY
-      const stops = allStops()
-      const next = neighbor(stops, direction, y, wheelEndRoom)
+      const from = glideFrame ? glideTarget : y
+      const next = chapterPaging ? neighbor(stops, direction, y, wheelEndRoom) : undefined
       if (!next) {
         wheelDistance = 0
         const index = stopAt(stops, y)
         const here = stops[index]
         const edge = direction > 0 ? here?.end : here?.start
         const canPage = direction > 0 ? index < stops.length - 1 : index > 0
-        if (canPage && edge !== undefined && direction * (edge - y) > 0 && direction * (y + delta - edge) >= 0) {
-          // Land on the final lines of a long spread even with one large wheel delta.
-          event.preventDefault()
+        if (chapterPaging && canPage && edge !== undefined && direction * (edge - y) > 0 && direction * (from + delta - edge) >= 0) {
           gestureConsumed = true
-          window.scrollTo({ top: edge, behavior: 'instant' })
-        }
+          glide(edge)
+        } else glide(from + delta)
         return
       }
-      event.preventDefault()
       wheelDistance += Math.abs(delta)
       if (wheelDistance < 20) return
       gestureConsumed = true
@@ -121,7 +126,7 @@ export function useChapterPaging(site: RefObject<HTMLDivElement | null>, enabled
     const touchStart = (event: TouchEvent) => {
       cancel()
       touch = undefined
-      if (event.touches.length !== 1 || blocked(event.target)) return
+      if (!chapterPaging || event.touches.length !== 1 || blocked(event.target)) return
       const start = event.touches[0]
       touch = { x: start.clientX, y: start.clientY, initialY: window.scrollY, dir: 0, landing: undefined, native: false }
     }
@@ -132,7 +137,7 @@ export function useChapterPaging(site: RefObject<HTMLDivElement | null>, enabled
       if (touch.dir === 0 && !touch.native && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
         if (Math.abs(dx) >= Math.abs(dy)) { touch.native = true; return }
         touch.dir = Math.sign(dy)
-        touch.landing = neighbor(allStops(), touch.dir, touch.initialY, 32)
+        touch.landing = neighbor(current().stops, touch.dir, touch.initialY, 32)
         if (!touch.landing || !event.cancelable) touch.native = true
       }
       if (touch.dir && !touch.native && event.cancelable) event.preventDefault()
@@ -149,14 +154,26 @@ export function useChapterPaging(site: RefObject<HTMLDivElement | null>, enabled
     }
     const touchCancel = () => { touch = undefined }
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(event.key)) cancel()
+      if (event.key === 'Escape' || event.key === 'Tab') { cancel(); return }
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || blocked(event.target)) return
+      if (event.target instanceof Element && event.target.closest('button, a, summary, [role="button"], [role="switch"]')) return
+      if (!/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(event.key)) return
+      const { height, max } = current()
+      const y = glideFrame ? glideTarget : window.scrollY
+      if (tween) cancel()
+      event.preventDefault()
+      const step = Math.max(100, height * .82)
+      glide(event.key === 'Home' ? 0 : event.key === 'End' ? max :
+        y + (event.key === 'ArrowUp' ? -48 : event.key === 'ArrowDown' ? 48 : event.key === 'PageUp' || (event.key === ' ' && event.shiftKey) ? -step : step))
     }
 
     window.addEventListener('wheel', wheel, { passive: false })
-    window.addEventListener('touchstart', touchStart, { passive: true })
-    window.addEventListener('touchmove', touchMove, { passive: false })
-    window.addEventListener('touchend', touchEnd, { passive: false })
-    window.addEventListener('touchcancel', touchCancel)
+    if (chapterPaging) {
+      window.addEventListener('touchstart', touchStart, { passive: true })
+      window.addEventListener('touchmove', touchMove, { passive: false })
+      window.addEventListener('touchend', touchEnd, { passive: false })
+      window.addEventListener('touchcancel', touchCancel)
+    }
     window.addEventListener('pointerdown', cancel, { passive: true })
     window.addEventListener('keydown', key)
     window.addEventListener('hashchange', cancel)
@@ -173,5 +190,5 @@ export function useChapterPaging(site: RefObject<HTMLDivElement | null>, enabled
       window.removeEventListener('hashchange', cancel)
       window.removeEventListener('resize', cancel)
     }
-  }, [site, enabled])
+  }, [site, geometry, enabled, chapterPaging])
 }

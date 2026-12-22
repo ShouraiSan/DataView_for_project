@@ -3,7 +3,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { ChapterSeam } from './ChapterSeam'
 import { prepareOpening, releaseTicket, splashIsOpen } from './startup'
-import { useChapterPaging } from './useChapterPaging'
+import { useSmoothScroll } from './useSmoothScroll'
 import { measureReading, type ReadingGeometry } from './readingGeometry'
 import { chapters, market, marketRows, percent, ticketPrices, annual, weekday, weekTotal, lateWeek, cities, spaces, sources } from './data'
 import hero from './assets/hero-stage.webp'
@@ -387,7 +387,6 @@ export function App() {
   const [pastHero, setPastHero] = useState(false)
   const [motionOff, setMotionOff] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [prefersReduced, setPrefersReduced] = useState(motionOff)
-  const [pagingOn, setPagingOn] = useState(true)
   const [splashOpen, setSplashOpen] = useState(splashIsOpen)
   const app = useRef<HTMLDivElement>(null)
   const drawer = useRef<HTMLDialogElement>(null)
@@ -398,8 +397,7 @@ export function App() {
   const layout = useRef<ReadingGeometry | null>(null)
   const motion = useRef(motionOff)
   const heroPlayed = useRef(false)
-  const chapterPaging = pagingOn && !motionOff
-  useChapterPaging(app, layout, !motionOff && !splashOpen, chapterPaging)
+  useSmoothScroll(app, layout, !motionOff && !splashOpen)
   useEffect(() => { motion.current = motionOff }, [motionOff])
   useEffect(() => {
     const finished = () => setSplashOpen(false)
@@ -473,7 +471,7 @@ export function App() {
     }
   }, [])
   useEffect(() => {
-    if (!app.current || motionOff || splashOpen || heroPlayed.current || (window.location.hash && window.location.hash !== '#opening')) return
+    if (!app.current || motionOff || heroPlayed.current || (window.location.hash && window.location.hash !== '#opening')) return
     heroPlayed.current = true
     const short = window.matchMedia('(max-width: 720px)').matches
     const ctx = gsap.context(() => {
@@ -481,7 +479,7 @@ export function App() {
       gsap.fromTo('.poster-window', { '--tear': short ? '12%' : '20%' }, { '--tear': '0%', duration: short ? .62 : .95, ease: 'power3.out' })
     }, app.current)
     return () => ctx.revert()
-  }, [motionOff, splashOpen])
+  }, [motionOff])
   useEffect(() => {
     if (!app.current || motionOff) return
     const scope = app.current
@@ -554,9 +552,6 @@ export function App() {
     </header>
     <dialog id="toc" ref={drawer} className="toc" aria-labelledby="toc-title" onClick={e => { if (e.target === e.currentTarget) drawer.current?.close() }} onClose={() => menu.current?.focus({ preventScroll: true })}>
       <div className="toc-inner"><div className="toc-head"><div><small>INDEX / VOL. 01</small><h2 id="toc-title">检票口</h2></div><button onClick={() => drawer.current?.close()} aria-label="关闭目录">×</button></div>
-        <div className="toc-settings">
-          <button type="button" role="switch" aria-checked={chapterPaging} aria-label="按章翻页" disabled={motionOff} onClick={() => setPagingOn(v => !v)}><i aria-hidden="true"/>{chapterPaging ? '按章翻页' : '自由滚动'}</button>
-        </div>
         <nav aria-label="章节目录" ref={menuList}>{chapters.map(([id, label, title], i) => <a key={id} href={'#' + id} aria-current={active === i ? 'location' : undefined} onClick={() => { drawer.current?.close(); requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true })) }}><span>{String(i).padStart(2, '0')}</span><b>{label}</b><span>{title}</span><Arrow/></a>)}</nav>
       </div>
     </dialog>

@@ -1,6 +1,7 @@
 import { gunzipSync } from 'fflate'
 
 const nextTask = () => new Promise<void>(resolve => window.setTimeout(resolve, 0))
+const minimumSplashMs = 3000
 const decodeBase64 = (text: string): Uint8Array<ArrayBuffer> => {
   const fast = (Uint8Array as typeof Uint8Array & { fromBase64?: (data: string) => Uint8Array<ArrayBuffer> }).fromBase64
   if (fast) return fast(text)
@@ -66,11 +67,11 @@ export async function prepareOpening(site: HTMLElement) {
   const artwork = image?.decode().catch(() => undefined).then(() => performance.mark('ticket:hero-decoded'))
   await Promise.all([loadTypeface(), artwork])
   if (!splashIsOpen()) return
-  await new Promise<void>(resolve => setTimeout(resolve, Math.max(0, 920 - (performance.now() - start))))
+  performance.mark('ticket:content-ready')
+  await new Promise<void>(resolve => setTimeout(resolve, Math.max(0, minimumSplashMs - (performance.now() - start))))
   if (!splashIsOpen()) return
   const splash = document.getElementById('ticket-splash')
   if (!splash) { releaseTicket(); return }
-  performance.mark('ticket:content-ready')
   const panel = splash.querySelector('.splash-panel-top')
   panel?.addEventListener('animationend', releaseTicket, { once: true })
   splash.dataset.outro = ''

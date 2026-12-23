@@ -192,8 +192,8 @@ function Scale() {
   return <Chapter index={4} label="空间 / SCALE" tone="warm">
     <Heading index={4} note="以公开票房、人次和四舍五入的场次估算场均值。每场的量级，决定了两类演出完全不同的现场尺度。">一场，<br/>可以有多大<span className="dot">？</span></Heading>
     <figure className="scale-contact" aria-label="大型与中小型演出的照片及场均规模">
-      <div className="scale-photo a"><img src={arena} width={1400} height={708} loading="lazy" alt="红色舞台灯照亮大型露天场馆和环绕看台"/><span>A / 看台</span></div>
-      <div className="scale-photo b"><img src={livehouse} width={1400} height={788} loading="lazy" alt="紫色灯光下，小型舞台上的乐队与近处观众"/><span>B / 舞台前</span></div>
+      <div className="scale-photo a"><img src={arena} width={1400} height={708} alt="红色舞台灯照亮大型露天场馆和环绕看台"/><span>A / 看台</span></div>
+      <div className="scale-photo b"><img src={livehouse} width={1400} height={788} alt="紫色灯光下，小型舞台上的乐队与近处观众"/><span>B / 舞台前</span></div>
     </figure>
     <div className="scale-ledger">
       <div className="blue"><span>大型营业性演出</span><strong>约 {fmt(largeAvg / 1e4, 2)} <small>万人次 / 场</small></strong><p>约 {fmt(market.large.revenue / market.large.events, 0)} 万元 / 场 · 全年约 0.30 万场</p></div>
@@ -346,7 +346,7 @@ function Nanjing() {
   return <Chapter index={9} label="近景 / 1701 MUSIC PARK">
     <Heading index={9} note="把视线缩到南京 1701 Music Park。原作业记录的 44 场已开票演出，分布在园区的四个空间。">一个园区，<br/>四个舞台<span className="dot">。</span></Heading>
     <div className="park-layout">
-      <figure className="park-photo"><img src={nanjing} width={1400} height={788} loading="lazy" alt="数字屏和红色舞台灯映照观众剪影"/><figcaption>FIG. 09 / 南京 1701 · 原作业配图</figcaption></figure>
+      <figure className="park-photo"><img src={nanjing} width={1400} height={788} alt="数字屏和红色舞台灯映照观众剪影"/><figcaption>FIG. 09 / 南京 1701 · 原作业配图</figcaption></figure>
       <figure className="park-chart" aria-label="南京 1701 四个演出空间的样本场次">
         <div className="chart-head"><span>已开票分布 / {total} 场</span><span>柱高 = 场次</span></div>
         <div className="park-columns">{spaces.map(([name,n], i) => <div className="park-col" key={name} tabIndex={0}>
@@ -364,7 +364,7 @@ function Notes() {
   return <Chapter index={10} label="散场 / END NOTES" tone="warm">
     <div className="end-lead">
       <Heading index={10} note="沿着同一张票看过去，大型演出集中单场的人次和票房；中小型演出提供了更多场次。从全国大盘回到一周的在售日历，现场音乐呈现出两种不同的节奏。">走出场馆，<br/>再看这张票<span className="dot">。</span></Heading>
-      <div className="end-photo"><img src={livehouse} width={1400} height={788} loading="lazy" alt="小型舞台前的观众剪影"/><Bars count={30}/><span>END OF SHOW / 10</span></div>
+      <div className="end-photo"><img src={livehouse} width={1400} height={788} alt="小型舞台前的观众剪影"/><Bars count={30}/><span>END OF SHOW / 10</span></div>
     </div>
     <div className="methods">
       <div><h3>数据从哪里来</h3><ol>{sources.map(s => <li key={s.url}><span>{s.label}</span><a href={s.url} target="_blank" rel="noreferrer">{s.name} <span aria-hidden="true">↗</span></a><small>{s.date}</small></li>)}</ol></div>

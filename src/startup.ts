@@ -15,6 +15,18 @@ const decodeBase64 = (text: string): Uint8Array<ArrayBuffer> => {
 }
 
 let typeface: Promise<void> | undefined
+let artworkWarmup: Promise<void> | undefined
+
+function warmArtwork(site: HTMLElement) {
+  return artworkWarmup ??= Promise.all(Array.from(site.querySelectorAll<HTMLImageElement>('img'), image => {
+    image.loading = 'eager'
+    image.fetchPriority = 'high'
+    return image.decode().catch(() => undefined)
+  })).then(() => {
+    performance.mark('ticket:artwork-ready')
+  })
+}
+
 export function loadTypeface() {
   return typeface ??= (async () => {
     if (__TICKET_ONLINE__) {
@@ -81,7 +93,16 @@ export async function prepareOpening(site: HTMLElement) {
   const start = performance.getEntriesByName('ticket:splash-start')[0]?.startTime ?? performance.now()
   const image = site.querySelector<HTMLImageElement>('.poster-window img')
   const artwork = image?.decode().catch(() => undefined).then(() => performance.mark('ticket:hero-decoded'))
-  if (__TICKET_ONLINE__) window.addEventListener('ticket:revealed', () => { void loadTypeface() }, { once: true })
+  const allArtwork = warmArtwork(site)
+  if (__TICKET_ONLINE__) {
+    window.addEventListener('ticket:revealed', () => {
+      const artworkPriority = new Promise<void>(resolve => {
+        const timeout = window.setTimeout(resolve, 4500)
+        void allArtwork.finally(() => { clearTimeout(timeout); resolve() })
+      })
+      void artworkPriority.then(() => loadTypeface())
+    }, { once: true })
+  }
   await Promise.all([__TICKET_ONLINE__ ? Promise.resolve() : loadTypeface(), artwork])
   if (!splashIsOpen()) return
   performance.mark('ticket:content-ready')

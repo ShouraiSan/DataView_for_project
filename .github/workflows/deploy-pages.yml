@@ -27,14 +27,14 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Build the single-file site
-        run: npm run build
-      - name: Verify the offline deliverable
-        run: npm run verify
+      - name: Build the online multi-file site
+        run: npm run build:web
+      - name: Verify the online bundle and full font
+        run: npm run verify:web
       - name: Upload the Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: dist-web
 
   deploy:
     needs: build

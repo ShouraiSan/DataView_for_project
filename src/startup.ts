@@ -1,4 +1,7 @@
 import { gunzipSync } from 'fflate'
+import harmonyFontUrl from 'virtual:ticket-font'
+
+declare const __TICKET_ONLINE__: boolean
 
 const nextTask = () => new Promise<void>(resolve => window.setTimeout(resolve, 0))
 const minimumSplashMs = 3000
@@ -14,6 +17,19 @@ const decodeBase64 = (text: string): Uint8Array<ArrayBuffer> => {
 let typeface: Promise<void> | undefined
 export function loadTypeface() {
   return typeface ??= (async () => {
+    if (__TICKET_ONLINE__) {
+      try {
+        const response = await fetch(harmonyFontUrl, { cache: 'force-cache' })
+        if (!response.ok) throw new Error('Font request returned HTTP ' + response.status)
+        const font = new FontFace('HarmonyOS Sans SC', await response.arrayBuffer(), { weight: '40 900', style: 'normal', display: 'swap' })
+        document.fonts.add(await font.load())
+        performance.mark('ticket:font-ready')
+      } catch (error) {
+        console.warn('HarmonyOS Sans SC did not load. The page remains readable with a system font.', error)
+      }
+      return
+    }
+
     const node = document.getElementById('ticket-font-gzip')
     const packed = node?.textContent ?? ''
     if (!packed) return
@@ -65,7 +81,8 @@ export async function prepareOpening(site: HTMLElement) {
   const start = performance.getEntriesByName('ticket:splash-start')[0]?.startTime ?? performance.now()
   const image = site.querySelector<HTMLImageElement>('.poster-window img')
   const artwork = image?.decode().catch(() => undefined).then(() => performance.mark('ticket:hero-decoded'))
-  await Promise.all([loadTypeface(), artwork])
+  if (__TICKET_ONLINE__) window.addEventListener('ticket:revealed', () => { void loadTypeface() }, { once: true })
+  await Promise.all([__TICKET_ONLINE__ ? Promise.resolve() : loadTypeface(), artwork])
   if (!splashIsOpen()) return
   performance.mark('ticket:content-ready')
   await new Promise<void>(resolve => setTimeout(resolve, Math.max(0, minimumSplashMs - (performance.now() - start))))
